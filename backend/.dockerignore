@@ -1,0 +1,8 @@
+node_modules
+.env
+.env.local
+service-account-key.json
+*.log
+.git
+.gitignore
+README.md
