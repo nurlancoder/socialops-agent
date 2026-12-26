@@ -14,7 +14,8 @@ Small business owners (e.g., social-media accessory sellers) manually read every
 2. **Classifies intent** with Gemini 3.5 Flash: `order | question | complaint | spam`
 3. If it's an order: **extracts structured data** (product, quantity), **writes it to Firestore**, and **triggers an owner notification** — all autonomously
 4. If it's a complaint: routes to a high-priority alert path
-5. Returns a suggested reply the business can send back
+5. If the model's answer fails validation: stores the message as `needs_review` and tells the owner, instead of acting on it
+6. Returns a suggested reply the business can send back
 
 This is the "Bring Your Own Friction" problem solved: a real, personal workflow (running my own small Instagram business) automated end-to-end.
 
@@ -59,8 +60,10 @@ backend/
 │   │   └── workflowEngine.js  # Multi-step orchestration logic
 │   └── services/
 │       ├── geminiService.js       # Intent classification
+│       ├── intentSchema.js        # Validation of the model's answer
 │       ├── firestoreService.js    # Persistence layer
 │       └── notificationService.js # Owner alerts
+├── test/                      # Unit tests (no network, no API key)
 ├── Dockerfile
 ├── package.json
 ├── .env.example
@@ -89,6 +92,12 @@ Server starts on `http://localhost:8080`. Test it:
 
 ```bash
 bash test-requests.sh
+```
+
+Run the unit tests (no API key or network needed):
+
+```bash
+npm test
 ```
 
 ## Deploy to Cloud Run
@@ -126,6 +135,7 @@ Runs the full agent workflow on an incoming message.
   "suggestedReply": "Salam! Sifarişiniz qeydə alındı...",
   "orderId": "abc123",
   "notificationSent": true,
+  "needsReview": false,
   "workflowLog": { "steps": [...] }
 }
 ```
