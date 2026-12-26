@@ -18,6 +18,10 @@ npm run dev
 
 `http://localhost:3000` — backend `http://localhost:8080`-də işləməlidir (əvvəlcə `../backend` qovluğunda `npm run dev`).
 
+## Demo rejimi
+
+`NEXT_PUBLIC_API_URL` verilməyəndə dashboard backend-siz işləyir: niyyəti `lib/demoAgent.mjs`-dəki sadə qaydalar müəyyən edir (Gemini yox), mesajlar `localStorage`-da qalır. Canlı demo bu rejimdədir. Testlər: `npm test`.
+
 ## Struktur
 
 ```

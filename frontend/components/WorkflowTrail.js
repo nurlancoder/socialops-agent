@@ -5,6 +5,7 @@ import { Brain, Database, Bell, AlertTriangle, Check } from "lucide-react";
 const STEP_CONFIG = {
   intent_analysis: { label: "Niyyət təhlili", icon: Brain },
   save_order: { label: "Firestore-a yazma", icon: Database },
+  save_local: { label: "Brauzerə yazma", icon: Database },
   owner_notification: { label: "Bildiriş", icon: Bell },
   priority_alert: { label: "Prioritet xəbərdarlıq", icon: AlertTriangle },
 };

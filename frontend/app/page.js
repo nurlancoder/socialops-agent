@@ -6,8 +6,11 @@ import StatsBar from "../components/StatsBar";
 import OrderCard from "../components/OrderCard";
 import DmSimulator from "../components/DmSimulator";
 import EmptyState from "../components/EmptyState";
+import { createDemoOrder, loadDemoOrders, saveDemoOrder } from "../lib/demoAgent.mjs";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+// Backend ünvanı verilməyibsə, dashboard brauzerdəki demo agentlə işləyir.
+const API_BASE = process.env.NEXT_PUBLIC_API_URL;
+const IS_DEMO = !API_BASE;
 
 const FILTERS = [
   { key: "all", label: "Hamısı" },
@@ -38,12 +41,28 @@ export default function Dashboard() {
   }, []);
 
   useEffect(() => {
+    if (IS_DEMO) {
+      setOrders(loadDemoOrders());
+      return undefined;
+    }
     fetchOrders();
     const interval = setInterval(fetchOrders, 8000); // yumşaq polling - real-time hissi üçün
     return () => clearInterval(interval);
   }, [fetchOrders]);
 
+  function highlightOrder(orderId) {
+    setNewOrderId(orderId);
+    setTimeout(() => setNewOrderId(null), 3000);
+  }
+
   async function handleSendMessage(text) {
+    if (IS_DEMO) {
+      const order = createDemoOrder(text);
+      const saved = saveDemoOrder(order);
+      setOrders((current) => (saved[0]?.id === order.id ? saved : [order, ...current]));
+      highlightOrder(order.id);
+      return;
+    }
     setIsLoading(true);
     setError(null);
     try {
@@ -60,8 +79,7 @@ export default function Dashboard() {
       const result = await res.json();
       await fetchOrders();
       if (result.orderId) {
-        setNewOrderId(result.orderId);
-        setTimeout(() => setNewOrderId(null), 3000);
+        highlightOrder(result.orderId);
       }
     } catch (err) {
       setError(err.message);
@@ -100,12 +118,23 @@ export default function Dashboard() {
                 isBackendUp ? "bg-order animate-pulse" : "bg-alert"
               }`}
             />
-            {isBackendUp ? "Agent aktiv" : "Bağlantı yoxdur"}
+            {IS_DEMO ? "Demo rejimi" : isBackendUp ? "Agent aktiv" : "Bağlantı yoxdur"}
           </div>
         </div>
       </header>
 
       <div className="max-w-3xl mx-auto px-6 py-6">
+        {IS_DEMO && (
+          <p
+            role="note"
+            className="bg-surface border border-line rounded-xl px-4 py-3 mb-4 text-xs text-muted leading-relaxed"
+          >
+            <span className="text-agent font-medium">Demo rejimi.</span> Tam versiyada mesajı Gemini
+            təhlil edir və nəticə Firestore-a yazılır. Burada backend qoşulmayıb: niyyət sadə qaydalarla
+            müəyyən olunur, bildirişlər simulyasiyadır, mesajlar yalnız brauzerinizdə saxlanılır.
+          </p>
+        )}
+
         <DmSimulator onSend={handleSendMessage} isLoading={isLoading} />
 
         <div className="mt-6">

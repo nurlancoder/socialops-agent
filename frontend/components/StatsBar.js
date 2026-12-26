@@ -10,7 +10,7 @@ export default function StatsBar({ orders }) {
 
   const stats = [
     {
-      label: "Bugünkü mesajlar",
+      label: "Mesajlar",
       value: total,
       icon: MessageSquare,
       color: "text-ink",
