@@ -2,6 +2,13 @@ import { analyzeIntent } from "../services/geminiService.js";
 import { saveOrder, updateOrderWorkflowLog } from "../services/firestoreService.js";
 import { sendOwnerNotification } from "../services/notificationService.js";
 
+const DEFAULT_DEPS = { analyzeIntent, saveOrder, updateOrderWorkflowLog, sendOwnerNotification };
+
+function initialStatus(intent, needsReview) {
+  if (needsReview) return "needs_review";
+  return intent === "order" ? "pending_confirmation" : "logged";
+}
+
 /**
  * SocialOps Agent-in əsas orkestrasiya funksiyası.
  *
@@ -14,9 +21,11 @@ import { sendOwnerNotification } from "../services/notificationService.js";
  *   4. Müştəriyə avtomatik cavab hazırla
  *
  * @param {object} incomingMessage - { customerId, text, platform }
+ * @param {object} [deps] - testlərdə xarici servisləri əvəz etmək üçün
  * @returns {Promise<object>} - workflow-un tam nəticəsi (audit üçün)
  */
-export async function runSocialOpsWorkflow(incomingMessage) {
+export async function runSocialOpsWorkflow(incomingMessage, deps = {}) {
+  const services = { ...DEFAULT_DEPS, ...deps };
   const { customerId, text, platform = "instagram" } = incomingMessage;
 
   const workflowLog = {
@@ -26,7 +35,9 @@ export async function runSocialOpsWorkflow(incomingMessage) {
 
   // ADDIM 1: Niyyət təhlili
   workflowLog.steps.push({ step: "intent_analysis", status: "started" });
-  const analysis = await analyzeIntent(text);
+  const analysis = await services.analyzeIntent(text);
+  // Modelin cavabı yararsız idisə, nəticə təxmindir - qərarı insan verir
+  const needsReview = Boolean(analysis.error);
   workflowLog.steps.push({
     step: "intent_analysis",
     status: "completed",
@@ -39,14 +50,14 @@ export async function runSocialOpsWorkflow(incomingMessage) {
   // WorkflowTrail komponenti səhifə yeniləndikdən sonra da addımları göstərə bilsin.
   workflowLog.steps.push({ step: "save_order", status: "started" });
   const stepsSoFar = [...workflowLog.steps];
-  const orderId = await saveOrder({
+  const orderId = await services.saveOrder({
     customerId,
     platform,
     originalMessage: text,
     intent: analysis.intent,
     confidence: analysis.confidence,
     extractedData: analysis.extracted_data,
-    status: analysis.intent === "order" ? "pending_confirmation" : "logged",
+    status: initialStatus(analysis.intent, needsReview),
     workflowLog: { steps: stepsSoFar, startedAt: workflowLog.startedAt },
   });
   workflowLog.steps.push({ step: "save_order", status: "completed", orderId });
@@ -54,9 +65,21 @@ export async function runSocialOpsWorkflow(incomingMessage) {
   // ADDIM 3: Routing - niyyətə görə fərqli qollara yönləndirmə
   let notificationSent = false;
 
-  if (analysis.intent === "order" && analysis.confidence >= 0.6) {
+  if (needsReview) {
     workflowLog.steps.push({ step: "owner_notification", status: "started" });
-    notificationSent = await sendOwnerNotification({
+    notificationSent = await services.sendOwnerNotification({
+      orderId,
+      customerId,
+      reason: "needs_review",
+      message: text,
+    });
+    workflowLog.steps.push({
+      step: "owner_notification",
+      status: notificationSent ? "completed" : "skipped",
+    });
+  } else if (analysis.intent === "order" && analysis.confidence >= 0.6) {
+    workflowLog.steps.push({ step: "owner_notification", status: "started" });
+    notificationSent = await services.sendOwnerNotification({
       orderId,
       customerId,
       product: analysis.extracted_data.product,
@@ -69,7 +92,7 @@ export async function runSocialOpsWorkflow(incomingMessage) {
   } else if (analysis.intent === "complaint") {
     // Şikayətlər üçün ayrı, prioritetli bildiriş yolu
     workflowLog.steps.push({ step: "priority_alert", status: "triggered" });
-    notificationSent = await sendOwnerNotification({
+    notificationSent = await services.sendOwnerNotification({
       priority: "high",
       orderId,
       customerId,
@@ -83,7 +106,7 @@ export async function runSocialOpsWorkflow(incomingMessage) {
 
   // ADDIM 4: Tam addım tarixçəsini (bildiriş addımı daxil) Firestore-da yenilə
   // - dashboard səhifə yeniləndikdən sonra da WorkflowTrail düzgün göstərsin.
-  await updateOrderWorkflowLog(orderId, workflowLog);
+  await services.updateOrderWorkflowLog(orderId, workflowLog);
 
   return {
     intent: analysis.intent,
@@ -91,6 +114,7 @@ export async function runSocialOpsWorkflow(incomingMessage) {
     suggestedReply: analysis.suggested_reply,
     orderId,
     notificationSent,
+    needsReview,
     workflowLog,
   };
 }
