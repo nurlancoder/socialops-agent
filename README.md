@@ -2,6 +2,8 @@
 
 All Things Agentic Hackathon — Taskmaster Track
 
+**Canlı demo:** https://socialops-agent-three.vercel.app (backend-siz demo rejimi, bax: `frontend/README.md`)
+
 ## Qovluq strukturu
 
 ```
